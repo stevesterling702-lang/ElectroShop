@@ -1,0 +1,107 @@
+@import url("./site.css");
+
+.products-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 24px;
+}
+
+.product-card {
+    overflow: hidden;
+    border-radius: 20px;
+    background: #ffffff;
+    border: 1px solid #efefef;
+    box-shadow: 0 16px 35px rgba(17, 17, 17, 0.08);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.product-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 22px 40px rgba(17, 17, 17, 0.12);
+}
+
+.product-media {
+    position: relative;
+    height: 230px;
+    background: #f6f6f6;
+}
+
+.product-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.product-tag {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #111111;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.product-body {
+    padding: 22px;
+}
+
+.product-category {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--primary);
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+}
+
+.product-title {
+    margin: 8px 0 10px;
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.product-text {
+    color: #777777;
+    font-size: 14px;
+}
+
+.product-footer {
+    margin-top: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.product-price {
+    font-size: 1.3rem;
+    font-weight: 800;
+}
+
+.product-price span {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: #8a8a8a;
+}
+
+.product-action {
+    padding: 11px 18px;
+    border: 2px solid var(--primary);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.product-action:hover {
+    background: var(--primary);
+    color: #ffffff;
+    transform: translateY(-2px);
+}

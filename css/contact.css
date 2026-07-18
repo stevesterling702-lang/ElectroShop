@@ -1,0 +1,128 @@
+@import url("./site.css");
+
+.contact-layout {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 24px;
+}
+
+.contact-card,
+.contact-info {
+    border-radius: 22px;
+    background: #ffffff;
+    box-shadow: 0 16px 35px rgba(17, 17, 17, 0.08);
+}
+
+.contact-card {
+    padding: 30px;
+}
+
+.contact-form {
+    display: grid;
+    gap: 18px;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+
+.input-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.input-group input,
+.input-group textarea {
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid #e7e7e7;
+    border-radius: 14px;
+    background: #fafafa;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.input-group input:focus,
+.input-group textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(255, 66, 66, 0.12);
+}
+
+.input-group textarea {
+    min-height: 170px;
+    resize: vertical;
+}
+
+.submit-btn {
+    width: fit-content;
+    padding: 14px 24px;
+    border: 2px solid var(--primary);
+    border-radius: 999px;
+    background: var(--primary);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 28px rgba(255, 66, 66, 0.24);
+}
+
+.contact-info {
+    padding: 30px;
+}
+
+.contact-info h2 {
+    margin-bottom: 10px;
+    font-size: 1.5rem;
+}
+
+.contact-info p {
+    color: #777777;
+}
+
+.info-list {
+    display: grid;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.info-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 18px;
+    border-radius: 16px;
+    background: #fafafa;
+}
+
+.info-item i {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 66, 66, 0.12);
+    color: var(--primary);
+}
+
+.info-item strong {
+    display: block;
+    margin-bottom: 4px;
+}
+
+@media (max-width: 920px) {
+    .contact-layout,
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+}

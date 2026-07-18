@@ -1,0 +1,132 @@
+@import url("./site.css");
+
+.orders-wrap {
+    display: grid;
+    gap: 24px;
+}
+
+.orders-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 18px;
+    margin-bottom: 10px;
+}
+
+.summary-card,
+.orders-table-wrap {
+    border-radius: 20px;
+    background: #ffffff;
+    box-shadow: 0 16px 35px rgba(17, 17, 17, 0.08);
+}
+
+.summary-card {
+    padding: 24px;
+}
+
+.summary-card span {
+    display: block;
+    font-size: 13px;
+    color: #777777;
+}
+
+.summary-card strong {
+    display: block;
+    margin-top: 8px;
+    font-size: 2rem;
+    color: var(--text);
+}
+
+.orders-table-wrap {
+    overflow: hidden;
+}
+
+.orders-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.orders-table th,
+.orders-table td {
+    padding: 18px 20px;
+    text-align: left;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.orders-table th {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #7c7c7c;
+    background: #fbfbfb;
+}
+
+.orders-table tbody tr:hover {
+    background: #fff7f7;
+}
+
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: lowercase;
+}
+
+.status-en_attente {
+    background: #fff2d8;
+    color: #b97800;
+}
+
+.status-en_cours {
+    background: #e8f2ff;
+    color: #1b63c9;
+}
+
+.status-livree {
+    background: #e7f8ed;
+    color: #14833b;
+}
+
+.status-annulee {
+    background: #ffe6e6;
+    color: #bb2d2d;
+}
+
+@media (max-width: 820px) {
+    .orders-table,
+    .orders-table thead,
+    .orders-table tbody,
+    .orders-table th,
+    .orders-table td,
+    .orders-table tr {
+        display: block;
+    }
+
+    .orders-table thead {
+        display: none;
+    }
+
+    .orders-table tr {
+        padding: 16px 18px;
+        border-bottom: 1px solid #f0f0f0;
+    }
+
+    .orders-table td {
+        padding: 10px 0;
+        border: 0;
+    }
+
+    .orders-table td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #7c7c7c;
+        text-transform: uppercase;
+    }
+}
