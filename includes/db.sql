@@ -1,5 +1,8 @@
-DROP DATABASE IF EXISTS electro;
-CREATE DATABASE IF NOT EXISTS electro;
+-- Script de création de la base ElectroShop.
+-- ATTENTION : la ligne suivante efface toutes les données existantes.
+-- Décommentez-la uniquement pour repartir de zéro.
+-- DROP DATABASE IF EXISTS electro;
+CREATE DATABASE IF NOT EXISTS electro CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE electro;
 
 CREATE TABLE IF NOT EXISTS roles (
@@ -101,7 +104,11 @@ INSERT INTO roles (nom) VALUES ('admin'), ('client');
 
 INSERT INTO categories (nom) 
 VALUES ('Smartphones'), ('Télévisions'), ('Ordinateurs'), ('Audio'), ('Accessoires');
-USE electro;
+
+-- Compte administrateur par défaut : admin@electroshop.local / Admin@1234
+-- Changez ce mot de passe dès la première connexion (Admin > Utilisateurs).
+INSERT INTO utilisateurs (role_id, user_name, email, user_password, email_verified_at)
+VALUES (1, 'Administrateur', 'admin@electroshop.local', '$2y$10$nCzeSde1dqVf/TsQkSOuT.phu75NbEAWKyiSNFdZYCEKNMHKCyHzS', NOW());
 
 INSERT INTO produits (categorie_id, nom, marque, prix, stock, description, img) VALUES
 (

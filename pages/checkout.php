@@ -1,6 +1,5 @@
-<!-- passer commande -->
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 if (!isset($_SESSION['user_id'])) {
@@ -13,10 +12,16 @@ $userName = $_SESSION['user_name'] ?? 'Client';
 
 function h(string $v): string { return htmlspecialchars($v, ENT_QUOTES, 'UTF-8'); }
 
-// ── SUPPRIMER ADRESSE 
-if (isset($_GET['supprimer_adresse']) && is_numeric($_GET['supprimer_adresse'])) {
-    $adrId = (int)$_GET['supprimer_adresse'];
-    mysqli_query($conn, "DELETE FROM adresses WHERE id=$adrId AND user_id=$userId");
+csrf_require();
+
+// ── SUPPRIMER ADRESSE (POST + CSRF) 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['supprimer_adresse'])) {
+    $adrId = (int)$_POST['supprimer_adresse'];
+    // Une adresse déjà utilisée par une commande est conservée (clé étrangère)
+    $used = db_select_one($conn, "SELECT id FROM orders WHERE adresse_id = ? LIMIT 1", 'i', [$adrId]);
+    if (!$used) {
+        db_execute($conn, "DELETE FROM adresses WHERE id = ? AND user_id = ?", 'ii', [$adrId, $userId]);
+    }
     header('Location: ./checkout.php');
     exit();
 }
@@ -56,7 +61,7 @@ $formValues  = [
 ];
 
 // ── TRAITEMENT FORMULAIRE 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['supprimer_adresse'])) {
     $useNewAddr = ($_POST['nouvelle_adresse'] ?? '0') === '1';
     $methode    = trim($_POST['methode_paiement'] ?? '');
     $adresseId  = !empty($_POST['adresse_id']) ? (int)$_POST['adresse_id'] : 0;
@@ -68,16 +73,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$formValues['nom_complet'] || !$formValues['telephone'] || !$formValues['ville'] || !$formValues['quartier']) {
             $error = "Veuillez renseigner les informations de livraison.";
         } else {
-            $nc = mysqli_real_escape_string($conn, $formValues['nom_complet']);
-            $tl = mysqli_real_escape_string($conn, $formValues['telephone']);
-            $vl = mysqli_real_escape_string($conn, $formValues['ville']);
-            $qt = mysqli_real_escape_string($conn, $formValues['quartier']);
-            $dt = mysqli_real_escape_string($conn, $formValues['details']);
-            mysqli_query($conn, "INSERT INTO adresses (user_id,nom_complet,telephone,ville,quartier,details) VALUES ($userId,'$nc','$tl','$vl','$qt','$dt')");
+            db_execute($conn,
+                "INSERT INTO adresses (user_id, nom_complet, telephone, ville, quartier, details) VALUES (?, ?, ?, ?, ?, ?)",
+                'isssss',
+                [$userId, $formValues['nom_complet'], $formValues['telephone'], $formValues['ville'], $formValues['quartier'], $formValues['details']]
+            );
             $adresseId = (int)mysqli_insert_id($conn);
         }
     } else {
-        if ($adresseId <= 0) $error = "Veuillez choisir une adresse de livraison.";
+        if ($adresseId <= 0) {
+            $error = "Veuillez choisir une adresse de livraison.";
+        } elseif (!db_select_one($conn, "SELECT id FROM adresses WHERE id = ? AND user_id = ?", 'ii', [$adresseId, $userId])) {
+            $error = "Adresse de livraison invalide.";
+        }
     }
 
     if ($error === '') {
@@ -86,22 +94,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($items as $item) {
                 $pid = (int)$item['produit_id'];
                 $qte = (int)$item['quantite'];
-                $sr  = mysqli_query($conn, "SELECT nom, stock, actif FROM produits WHERE id=$pid LIMIT 1");
-                $sd  = mysqli_fetch_assoc($sr);
+                // FOR UPDATE verrouille la ligne : deux commandes simultanées ne peuvent pas dépasser le stock
+                $sd = db_select_one($conn, "SELECT nom, stock, actif FROM produits WHERE id = ? LIMIT 1 FOR UPDATE", 'i', [$pid]);
                 if (!$sd || (int)$sd['actif'] !== 1) throw new RuntimeException("Produit indisponible.");
                 if ($qte > (int)$sd['stock'])       throw new RuntimeException("Stock insuffisant pour {$sd['nom']}.");
             }
-            $ms = mysqli_real_escape_string($conn, $methode);
-            mysqli_query($conn, "INSERT INTO orders (user_id,adresse_id,total,methode_paiement,status) VALUES ($userId,$adresseId,$total,'$ms','en_attente')");
+            db_execute($conn,
+                "INSERT INTO orders (user_id, adresse_id, total, methode_paiement, status) VALUES (?, ?, ?, ?, 'en_attente')",
+                'iids', [$userId, $adresseId, (float)$total, $methode]
+            );
             $orderId = (int)mysqli_insert_id($conn);
             foreach ($items as $item) {
                 $pid  = (int)$item['produit_id'];
                 $qte  = (int)$item['quantite'];
                 $prix = (float)$item['prix'];
-                mysqli_query($conn, "INSERT INTO order_items (order_id,produit_id,quantite,prix) VALUES ($orderId,$pid,$qte,$prix)");
-                mysqli_query($conn, "UPDATE produits SET stock=stock-$qte WHERE id=$pid");
+                db_execute($conn, "INSERT INTO order_items (order_id, produit_id, quantite, prix) VALUES (?, ?, ?, ?)", 'iiid', [$orderId, $pid, $qte, $prix]);
+                db_execute($conn, "UPDATE produits SET stock = stock - ? WHERE id = ?", 'ii', [$qte, $pid]);
             }
-            mysqli_query($conn, "DELETE FROM panier WHERE user_id=$userId");
+            db_execute($conn, "DELETE FROM panier WHERE user_id = ?", 'i', [$userId]);
             mysqli_commit($conn);
             header("Location: ./orders.php?success=$orderId");
             exit();
@@ -200,6 +210,7 @@ header{height:72px;background:#111;display:flex;align-items:center;justify-conte
 .adresse-info span{display:block;font-size:12px;color:#666;line-height:1.6}
 .btn-delete-adr{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;background:#fff0f0;border:1px solid rgba(255,66,66,.2);color:#ff4242;display:flex;align-items:center;justify-content:center;font-size:12px;text-decoration:none;transition:all .2s;cursor:pointer;flex-shrink:0}
 .btn-delete-adr:hover{background:#ff4242;color:#fff}
+button.btn-delete-adr{padding:0;font-family:inherit}
 
 .new-address-toggle{margin-top:16px;padding-top:14px;border-top:1px dashed #ececec;color:#ff4242;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .new-address-form{display:none;margin-top:16px}
@@ -247,6 +258,7 @@ select.form-control{cursor:pointer;appearance:none}
     <?php endif; ?>
 
     <form method="post">
+        <?= csrf_field() ?>
     <input type="hidden" name="nouvelle_adresse" id="nouvelleAdresseFlag" value="<?= $useNewAddr?'1':'0' ?>">
 
     <div class="checkout-layout">
@@ -382,12 +394,12 @@ select.form-control{cursor:pointer;appearance:none}
                             <?php if (!empty($adr['telephone'])): ?><span>📞 <?= h($adr['telephone']) ?></span><?php endif; ?>
                         </div>
                         <!-- Bouton supprimer adresse -->
-                        <a href="?supprimer_adresse=<?= (int)$adr['id'] ?>"
-                           class="btn-delete-adr"
-                           onclick="event.preventDefault(); event.stopPropagation(); if(confirm('Supprimer cette adresse ?')) window.location.href=this.href;"
-                           title="Supprimer cette adresse">
+                        <button type="submit" form="form-supprimer-adresse-<?= (int)$adr['id'] ?>"
+                                class="btn-delete-adr"
+                                onclick="event.stopPropagation(); return confirm('Supprimer cette adresse ?');"
+                                title="Supprimer cette adresse">
                             <i class="fa-solid fa-trash"></i>
-                        </a>
+                        </button>
                     </label>
                     <?php endforeach; ?>
 
@@ -465,6 +477,12 @@ select.form-control{cursor:pointer;appearance:none}
 
     </div>
     </form>
+    <?php foreach ($adresses as $adr): ?>
+    <form method="post" id="form-supprimer-adresse-<?= (int)$adr['id'] ?>" style="display:none">
+        <?= csrf_field() ?>
+        <input type="hidden" name="supprimer_adresse" value="<?= (int)$adr['id'] ?>">
+    </form>
+    <?php endforeach; ?>
 </div>
 
 <script>

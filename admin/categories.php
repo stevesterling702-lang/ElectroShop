@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
@@ -19,24 +19,26 @@ $messagesNonLus = (int)mysqli_fetch_assoc($r)['t'];
 $r = mysqli_query($conn, "SELECT COUNT(*) AS t FROM orders WHERE status = 'en_attente'");
 $commandesAttente = (int)mysqli_fetch_assoc($r)['t'];
 
+csrf_require();
+
 // ── AJOUTER une catégorie ─────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_ajouter'])) {
-    $nom = mysqli_real_escape_string($conn, trim($_POST['nom'] ?? ''));
+    $nom = trim($_POST['nom'] ?? '');
 
-    if (strlen($nom) < 2) {
+    if (mb_strlen($nom) < 2) {
         $error = "Le nom de la catégorie est obligatoire (min 2 caractères).";
     } else {
-        $check = mysqli_query($conn, "SELECT COUNT(*) as t FROM categories WHERE nom = '$nom'");
-        $exists = (int)mysqli_fetch_assoc($check)['t'];
+        $exists = db_select_one($conn, "SELECT id FROM categories WHERE nom = ?", 's', [$nom]);
 
-        if ($exists > 0) {
+        if ($exists) {
             $error = "Cette catégorie existe déjà.";
         } else {
-            $ok = mysqli_query($conn, "INSERT INTO categories (nom) VALUES ('$nom')");
-            if ($ok) {
+            try {
+                db_execute($conn, "INSERT INTO categories (nom) VALUES (?)", 's', [$nom]);
                 $success = "Catégorie « $nom » ajoutée avec succès !";
-            } else {
-                $error = "Erreur SQL : " . mysqli_error($conn);
+            } catch (RuntimeException $ex) {
+                error_log($ex->getMessage());
+                $error = "Erreur lors de l'ajout de la catégorie.";
             }
         }
     }
@@ -44,34 +46,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_ajouter'])) {
 
 // ── RENOMMER une catégorie 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_renommer'])) {
-    $id      = (int)$_POST['cat_id'];
-    $nouveau = mysqli_real_escape_string($conn, trim($_POST['nouveau_nom'] ?? ''));
+    $id      = (int)($_POST['cat_id'] ?? 0);
+    $nouveau = trim($_POST['nouveau_nom'] ?? '');
 
-    if (strlen($nouveau) < 2) {
+    if (mb_strlen($nouveau) < 2) {
         $error = "Le nouveau nom est trop court.";
     } else {
-        $check = mysqli_query($conn, "SELECT COUNT(*) as t FROM categories WHERE nom = '$nouveau' AND id != $id");
-        $exists = (int)mysqli_fetch_assoc($check)['t'];
-        if ($exists > 0) {
+        $exists = db_select_one($conn, "SELECT id FROM categories WHERE nom = ? AND id != ?", 'si', [$nouveau, $id]);
+        if ($exists) {
             $error = "Ce nom est déjà utilisé par une autre catégorie.";
         } else {
-            mysqli_query($conn, "UPDATE categories SET nom = '$nouveau' WHERE id = $id");
+            db_execute($conn, "UPDATE categories SET nom = ? WHERE id = ?", 'si', [$nouveau, $id]);
             $success = "Catégorie renommée en « $nouveau » avec succès !";
         }
     }
 }
 
-// ── SUPPRIMER une catégorie ───────────────────────
-if (isset($_GET['supprimer']) && is_numeric($_GET['supprimer'])) {
-    $id = (int)$_GET['supprimer'];
+// ── SUPPRIMER une catégorie (POST + CSRF) ─────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['supprimer'])) {
+    $id = (int)$_POST['supprimer'];
     // Vérifier si des produits y sont liés
-    $check = mysqli_query($conn, "SELECT COUNT(*) as t FROM produits WHERE categorie_id = $id");
-    $nbProduits = (int)mysqli_fetch_assoc($check)['t'];
+    $check      = db_select_one($conn, "SELECT COUNT(*) AS t FROM produits WHERE categorie_id = ?", 'i', [$id]);
+    $nbProduits = (int)($check['t'] ?? 0);
 
     if ($nbProduits > 0) {
         $error = "Impossible de supprimer cette catégorie car elle contient $nbProduits produit(s).";
     } else {
-        mysqli_query($conn, "DELETE FROM categories WHERE id = $id");
+        db_execute($conn, "DELETE FROM categories WHERE id = ?", 'i', [$id]);
         $success = "Catégorie supprimée avec succès.";
     }
 }
@@ -345,11 +346,14 @@ tr:hover td{background:#fafafa}
                                         </button>
                                         <!-- Supprimer -->
                                         <?php if ((int)$cat['total_produits'] === 0): ?>
-                                        <a href="?supprimer=<?= $cat['id'] ?>"
-                                           class="btn btn-sm btn-delete"
-                                           onclick="return confirm('Supprimer la catégorie « <?= htmlspecialchars($cat['nom'], ENT_QUOTES) ?> » ?')">
-                                            <i class="fa-solid fa-trash"></i>
-                                        </a>
+                                        <form method="post" action="" style="display:inline">
+                                            <?= csrf_field() ?>
+                                            <button type="submit" name="supprimer" value="<?= (int)$cat['id'] ?>"
+                                                    class="btn btn-sm btn-delete"
+                                                    onclick="return confirm('Supprimer la catégorie « <?= e($cat['nom']) ?> » ?')">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </button>
+                                        </form>
                                         <?php else: ?>
                                         <span class="btn btn-sm" style="opacity:.3;cursor:not-allowed;background:#f0f0f0;color:#aaa"
                                               title="Impossible — contient des produits">
@@ -373,6 +377,7 @@ tr:hover td{background:#fafafa}
                 </div>
                 <div class="card-body">
                     <form method="post" action="">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="action_ajouter" value="1">
                         <div class="field">
                             <label class="label" for="nom">Nom de la catégorie *</label>
@@ -397,6 +402,7 @@ tr:hover td{background:#fafafa}
                                 if (!in_array($s, $existingNames)):
                             ?>
                             <form method="post" action="" style="margin:0">
+                                <?= csrf_field() ?>
                                 <input type="hidden" name="action_ajouter" value="1">
                                 <input type="hidden" name="nom" value="<?= $s ?>">
                                 <button type="submit" style="
@@ -427,6 +433,7 @@ tr:hover td{background:#fafafa}
             <button class="modal-close" onclick="fermerModal()">✕</button>
         </div>
         <form method="POST" action="">
+        <?= csrf_field() ?>
         <input type="hidden" name="action_renommer" value="1">
         <input type="hidden" name="cat_id" id="renommer-id">
         <div class="modal-body">

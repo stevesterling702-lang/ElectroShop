@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 $isLoggedIn = isset($_SESSION['user_id']);
@@ -18,12 +18,14 @@ $error   = '';
 $success = '';
 
 // ── Traitement du formulaire ──────────────────────
+csrf_require();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $nom     = mysqli_real_escape_string($conn, trim($_POST['nom']));
-    $email   = mysqli_real_escape_string($conn, trim($_POST['email']));
-    $sujet   = mysqli_real_escape_string($conn, trim($_POST['sujet']));
-    $message = mysqli_real_escape_string($conn, trim($_POST['message']));
+    $nom     = trim($_POST['nom'] ?? '');
+    $email   = trim($_POST['email'] ?? '');
+    $sujet   = trim($_POST['sujet'] ?? '');
+    $message = trim($_POST['message'] ?? '');
 
     // Vérifications
     if (empty($nom) || empty($email) || empty($sujet) || empty($message)) {
@@ -34,14 +36,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = "Votre message est trop court !";
     } else {
         //  Enregistrement du message en BDD
-        $sql = "INSERT INTO messages (nom, email, sujet, message)
-                VALUES ('$nom', '$email', '$sujet', '$message')";
-
-        if (mysqli_query($conn, $sql)) {
-            $success = "Merci $nom ! Votre message a bien été envoyé. Nous vous répondrons sous 24h.";
+        try {
+            db_execute($conn,
+                "INSERT INTO messages (nom, email, sujet, message) VALUES (?, ?, ?, ?)",
+                'ssss', [$nom, $email, $sujet, $message]
+            );
+            $success = "Merci " . e($nom) . " ! Votre message a bien été envoyé. Nous vous répondrons sous 24h.";
             // Vider les champs après envoi
             $_POST = [];
-        } else {
+        } catch (RuntimeException $ex) {
+            error_log($ex->getMessage());
             $error = "Erreur lors de l'envoi. Réessayez !";
         }
     }
@@ -121,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php if ($error): ?>
                 <div class="alert alert-error">
                     <i class="fa-solid fa-circle-exclamation"></i>
-                    <?= $error ?>
+                    <?= e($error) ?>
                 </div>
             <?php endif; ?>
 
@@ -134,6 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
 
             <form class="contact-form" action="" method="post">
+                <?= csrf_field() ?>
 
                 <div class="form-row">
                     <div class="input-group">

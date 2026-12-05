@@ -1,23 +1,32 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 $error = '';
+$email = '';
 
-if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
+csrf_require();
 
-    $email    = mysqli_real_escape_string($conn, $_POST['email']);
-    $password = $_POST['password'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $sql    = "SELECT u.*, r.nom as role 
-               FROM utilisateurs u 
-               JOIN roles r ON u.role_id = r.id 
-               WHERE u.email = '$email'";
+    $email    = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
 
-    $result = mysqli_query($conn, $sql);
-    $user   = mysqli_fetch_assoc($result);
+    $user = db_select_one($conn,
+        "SELECT u.*, r.nom AS role
+         FROM utilisateurs u
+         JOIN roles r ON u.role_id = r.id
+         WHERE u.email = ?",
+        's', [$email]
+    );
 
-    if ($user && password_verify($password, $user['user_password'])) {
+    if ($user && !$user['is_active']) {
+        $error = "Ce compte est désactivé. Contactez l'administrateur.";
+
+    } elseif ($user && password_verify($password, $user['user_password'])) {
+
+        // Nouvel identifiant de session pour éviter la fixation de session
+        session_regenerate_id(true);
 
         $_SESSION['user_id']   = $user['id'];
         $_SESSION['user_name'] = $user['user_name'];
@@ -52,19 +61,20 @@ if ($_SERVER ['REQUEST_METHOD'] === 'POST') {
 
        
         <form action="" method="post">
+            <?= csrf_field() ?>
             <h2>Login</h2>
             <p>Welcome back! Please login to your account</p>
             <?php if ($error): ?>
                 <div class="error-msg">
                     <i class="fa-solid fa-circle-exclamation"></i>
-                    <?= $error ?>
+                    <?= e($error) ?>
                 </div>
             <?php endif; ?>
 
             <div class="input-icon">
                 <i class="fa-solid fa-envelope"></i>
                 <input type="email" name="email" placeholder="Email Address"
-                       value="<?= htmlspecialchars($email ?? '') ?>" required>
+                       value="<?= e($email) ?>" required>
             </div>
 
             <div class="input-icon">

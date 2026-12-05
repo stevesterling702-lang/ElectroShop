@@ -1,6 +1,7 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
+require_once '../includes/upload_helpers.php';
 
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header('Location: ../pages/connection.php');
@@ -10,6 +11,8 @@ if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
 $adminName = $_SESSION['user_name'] ?? 'Admin';
 $errors    = [];
 $success   = '';
+
+csrf_require();
 
 // ── Messages non lus ──────────────────────────────
 $r = mysqli_query($conn, "SELECT COUNT(*) AS total FROM messages WHERE lu = 0");
@@ -67,54 +70,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "La description doit contenir au moins 10 caractères.";
     }
 
-    // ── Upload image 
+    // ── Upload image (vérification du type réel, dossier uploads/produits/) 
     if (empty($errors) && !empty($_FILES['image_upload']['name'])) {
-        $file    = $_FILES['image_upload'];
-        $allowed = ['jpg','jpeg','png','webp','gif'];
-        $ext     = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $maxSize = 4 * 1024 * 1024;
-
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            $errors[] = "Erreur lors de l'upload de l'image (code : {$file['error']}).";
-        } elseif (!in_array($ext, $allowed)) {
-            $errors[] = "Format image non autorisé. Utilisez JPG, PNG, WEBP ou GIF.";
-        } elseif ($file['size'] > $maxSize) {
-            $errors[] = "Image trop lourde. Maximum 4 Mo.";
-        } else {
-            $uploadDir = dirname(__DIR__) . '/assets/pictures/produits/';
-            if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
-            $filename = uniqid('prod_', true) . '.' . $ext;
-            if (move_uploaded_file($file['tmp_name'], $uploadDir . $filename)) {
-                $form['img'] = 'assets/pictures/produits/' . $filename;
-            } else {
-                $errors[] = "Impossible de déplacer l'image. Vérifiez les permissions du dossier.";
-            }
+        $upload = handle_local_product_image_upload($_FILES['image_upload']);
+        if ($upload['error'] !== null) {
+            $errors[] = $upload['error'];
+        } elseif ($upload['path'] !== null) {
+            $form['img'] = $upload['path'];
         }
     }
 
     // ── Insertion BDD 
     if (empty($errors)) {
         $categorie_id = (int)$form['categorie_id'];
-        $nom          = mysqli_real_escape_string($conn, $form['nom']);
-        $marque       = mysqli_real_escape_string($conn, $form['marque']);
         $prix         = (float)$form['prix'];
         $stock        = (int)$form['stock'];
-        $description  = mysqli_real_escape_string($conn, $form['description']);
-        $img          = mysqli_real_escape_string($conn, $form['img']);
         $actif        = (int)($form['actif'] === '1');
 
-        $ok = mysqli_query($conn, "
-            INSERT INTO produits (categorie_id, nom, marque, prix, stock, description, img, actif)
-            VALUES ($categorie_id, '$nom', '$marque', $prix, $stock, '$description', '$img', $actif)
-        ");
-
-        if ($ok) {
+        try {
+            db_execute($conn,
+                "INSERT INTO produits (categorie_id, nom, marque, prix, stock, description, img, actif)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                'issdissi',
+                [$categorie_id, $form['nom'], $form['marque'], $prix, $stock, $form['description'], $form['img'], $actif]
+            );
             $newId   = mysqli_insert_id($conn);
             $success = "Produit « {$form['nom']} » ajouté avec succès ! ID : $newId";
             // Réinitialiser le formulaire
             $form = ['categorie_id'=>'','nom'=>'','marque'=>'','prix'=>'','stock'=>'0','description'=>'','img'=>'','actif'=>'1'];
-        } else {
-            $errors[] = "Erreur SQL : " . mysqli_error($conn);
+        } catch (RuntimeException $ex) {
+            error_log($ex->getMessage());
+            $errors[] = "Erreur lors de l'enregistrement du produit.";
         }
     }
 }
@@ -265,6 +251,7 @@ a{text-decoration:none}
                     <?php endif; ?>
 
                     <form method="post" action="" enctype="multipart/form-data">
+                        <?= csrf_field() ?>
                         <div class="form-grid">
 
                             <div class="field">

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 require_once '../includes/asset_helpers.php';
 
@@ -20,19 +20,15 @@ function admin_redirect_products(array $params = []): void
 $messagesResult = mysqli_query($conn, "SELECT COUNT(*) AS total FROM messages WHERE lu = 0");
 $messagesNonLus = $messagesResult ? (int) (mysqli_fetch_assoc($messagesResult)['total'] ?? 0) : 0;
 
-$toggleId = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-$toggleValue = $_GET['toggle'] ?? null;
-if ($toggleId > 0 && ($toggleValue === '0' || $toggleValue === '1')) {
-    $stmt = mysqli_prepare($conn, "UPDATE produits SET actif = ? WHERE id = ?");
-    if ($stmt) {
-        $actif = (int) $toggleValue;
-        mysqli_stmt_bind_param($stmt, 'ii', $actif, $toggleId);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-    }
+csrf_require();
+
+// ── Activer / masquer un produit (POST + CSRF) ──
+$toggleId = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+$toggleValue = $_POST['toggle'] ?? null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $toggleId > 0 && ($toggleValue === '0' || $toggleValue === '1')) {
+    db_execute($conn, "UPDATE produits SET actif = ? WHERE id = ?", 'ii', [(int) $toggleValue, $toggleId]);
 
     $params = $_GET;
-    unset($params['id'], $params['toggle']);
     $params['notice'] = $toggleValue === '1' ? 'activated' : 'disabled';
     admin_redirect_products($params);
 }
@@ -80,10 +76,14 @@ if (!in_array($stock, $allowedStocks, true)) {
     $stock = 'tous';
 }
 
-$where = ["1=1"];
+$where  = ["1=1"];
+$types  = '';
+$params = [];
 if ($search !== '') {
-    $searchSql = mysqli_real_escape_string($conn, $search);
-    $where[] = "(p.nom LIKE '%$searchSql%' OR p.marque LIKE '%$searchSql%' OR IFNULL(p.description, '') LIKE '%$searchSql%')";
+    $like    = '%' . $search . '%';
+    $where[] = "(p.nom LIKE ? OR p.marque LIKE ? OR IFNULL(p.description, '') LIKE ?)";
+    $types  .= 'sss';
+    $params  = [$like, $like, $like];
 }
 if ($statut === 'actif') {
     $where[] = "p.actif = 1";
@@ -98,22 +98,22 @@ if ($stock === 'disponible') {
     $where[] = "p.stock = 0";
 }
 if ($categorieId > 0) {
-    $where[] = "p.categorie_id = $categorieId";
+    $where[]  = "p.categorie_id = ?";
+    $types   .= 'i';
+    $params[] = $categorieId;
 }
 
 $produits = [];
-$result = mysqli_query($conn, "
+$rows = db_select_all($conn, "
     SELECT p.*, c.nom AS categorie_nom
     FROM produits p
     LEFT JOIN categories c ON c.id = p.categorie_id
     WHERE " . implode(' AND ', $where) . "
     ORDER BY p.created_at DESC, p.id DESC
-");
-if ($result) {
-    while ($row = mysqli_fetch_assoc($result)) {
-        $row['img_url'] = resolve_public_asset_url($row['img'] ?? '');
-        $produits[] = $row;
-    }
+", $types, $params);
+foreach ($rows as $row) {
+    $row['img_url'] = resolve_public_asset_url($row['img'] ?? '');
+    $produits[] = $row;
 }
 
 $noticeMap = [
@@ -200,6 +200,7 @@ tr:hover td{background:#fcfcfc}
 .stock-badge-low{background:#fff6e8;color:#b97800}
 .stock-badge-out{background:#fff0f0;color:#c23131}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
+button.action-link{border:0;font-family:inherit;cursor:pointer}
 .action-link{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:600;transition:all .2s}
 .action-edit{background:#f2f6ff;color:#1b63c9}
 .action-edit:hover{background:#1b63c9;color:#fff}
@@ -350,10 +351,8 @@ tr:hover td{background:#fcfcfc}
                         <tbody>
                             <?php foreach ($produits as $produit): ?>
                                 <?php
-                                $toggleParams = $_GET;
-                                $toggleParams['id'] = (int) $produit['id'];
-                                $toggleParams['toggle'] = (int) $produit['actif'] === 1 ? '0' : '1';
-                                $toggleUrl = 'produits.php?' . http_build_query($toggleParams);
+                                $toggleValueNext = (int) $produit['actif'] === 1 ? '0' : '1';
+                                $toggleUrl = 'produits.php' . (!empty($_GET) ? '?' . http_build_query($_GET) : '');
 
                                 if ((int) $produit['stock'] === 0) {
                                     $stockClass = 'stock-badge-out';
@@ -394,10 +393,15 @@ tr:hover td{background:#fcfcfc}
                                             <a class="action-link action-edit" href="modifier_produit.php?id=<?= (int) $produit['id'] ?>">
                                                 <i class="fa-solid fa-pen"></i> Modifier
                                             </a>
-                                            <a class="action-link action-toggle" href="<?= htmlspecialchars($toggleUrl) ?>">
-                                                <i class="fa-solid fa-power-off"></i>
-                                                <?= (int) $produit['actif'] === 1 ? 'Masquer' : 'Activer' ?>
-                                            </a>
+                                            <form method="post" action="<?= e($toggleUrl) ?>" style="display:inline">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="id" value="<?= (int) $produit['id'] ?>">
+                                                <input type="hidden" name="toggle" value="<?= $toggleValueNext ?>">
+                                                <button type="submit" class="action-link action-toggle">
+                                                    <i class="fa-solid fa-power-off"></i>
+                                                    <?= (int) $produit['actif'] === 1 ? 'Masquer' : 'Activer' ?>
+                                                </button>
+                                            </form>
                                             <a class="action-link action-delete" href="supprimer_produit.php?id=<?= (int) $produit['id'] ?>">
                                                 <i class="fa-solid fa-trash"></i> Supprimer
                                             </a>

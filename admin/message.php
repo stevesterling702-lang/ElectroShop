@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
@@ -7,17 +7,19 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
-if (isset($_GET['lire']) && is_numeric($_GET['lire'])) {
-    $id = (int) $_GET['lire'];
-    mysqli_query($conn, "UPDATE messages SET lu = 1 WHERE id = $id");
-    header('Location: messages.php');
+csrf_require();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['lire'])) {
+    $id = (int) $_POST['lire'];
+    db_execute($conn, "UPDATE messages SET lu = 1 WHERE id = ?", 'i', [$id]);
+    header('Location: message.php');
     exit();
 }
 
-if (isset($_GET['supprimer']) && is_numeric($_GET['supprimer'])) {
-    $id = (int) $_GET['supprimer'];
-    mysqli_query($conn, "DELETE FROM messages WHERE id = $id");
-    header('Location: messages.php');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['supprimer'])) {
+    $id = (int) $_POST['supprimer'];
+    db_execute($conn, "DELETE FROM messages WHERE id = ?", 'i', [$id]);
+    header('Location: message.php');
     exit();
 }
 
@@ -167,14 +169,20 @@ $adminName = $_SESSION['user_name'] ?? 'Admin';
                                     <td>
                                         <div class="actions">
                                             <?php if (!$msg['lu']): ?>
-                                                <a href="?lire=<?= $msg['id'] ?>" class="btn-sm btn-read" title="Marquer comme lu">
-                                                    <i class="fa-solid fa-check"></i> Lu
-                                                </a>
+                                                <form method="post" action="" style="display:inline">
+                                                    <?= csrf_field() ?>
+                                                    <button type="submit" name="lire" value="<?= (int)$msg['id'] ?>" class="btn-sm btn-read" title="Marquer comme lu">
+                                                        <i class="fa-solid fa-check"></i> Lu
+                                                    </button>
+                                                </form>
                                             <?php endif; ?>
-                                            <a href="?supprimer=<?= $msg['id'] ?>" class="btn-sm btn-delete"
-                                                onclick="return confirm('Supprimer ce message ?')" title="Supprimer">
-                                                <i class="fa-solid fa-trash"></i> Suppr.
-                                            </a>
+                                            <form method="post" action="" style="display:inline">
+                                                <?= csrf_field() ?>
+                                                <button type="submit" name="supprimer" value="<?= (int)$msg['id'] ?>" class="btn-sm btn-delete"
+                                                        onclick="return confirm('Supprimer ce message ?')" title="Supprimer">
+                                                    <i class="fa-solid fa-trash"></i> Suppr.
+                                                </button>
+                                            </form>
                                         </div>
                                     </td>
                                 </tr>
