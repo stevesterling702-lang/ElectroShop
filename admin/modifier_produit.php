@@ -1,7 +1,8 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 require_once '../includes/asset_helpers.php';
+require_once '../includes/upload_helpers.php';
 
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header('Location: ../pages/connection.php');
@@ -17,6 +18,8 @@ if ($productId <= 0) {
 $adminName = $_SESSION['user_name'] ?? 'Admin';
 $errors    = [];
 
+csrf_require();
+
 // ── Messages non lus 
 $r = mysqli_query($conn, "SELECT COUNT(*) AS total FROM messages WHERE lu = 0");
 $messagesNonLus = $r ? (int)(mysqli_fetch_assoc($r)['total'] ?? 0) : 0;
@@ -27,8 +30,7 @@ $r = mysqli_query($conn, "SELECT id, nom FROM categories ORDER BY nom ASC");
 if ($r) while ($row = mysqli_fetch_assoc($r)) $categories[] = $row;
 
 // ── Récupérer le produit 
-$r       = mysqli_query($conn, "SELECT * FROM produits WHERE id = $productId");
-$produit = $r ? mysqli_fetch_assoc($r) : null;
+$produit = db_select_one($conn, "SELECT * FROM produits WHERE id = ?", 'i', [$productId]);
 
 if (!$produit) {
     header('Location: produits.php?notice=not_found');
@@ -81,61 +83,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "La description doit contenir au moins 10 caractères.";
     }
 
-    // ── Upload image si fournie 
+    // ── Upload image si fournie (vérification du type réel, dossier uploads/produits/) 
     if (!empty($_FILES['image_upload']['name'])) {
-        $file     = $_FILES['image_upload'];
-        $allowed  = ['jpg','jpeg','png','webp','gif'];
-        $ext      = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $maxSize  = 4 * 1024 * 1024;
-
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            $errors[] = "Erreur lors de l'upload de l'image.";
-        } elseif (!in_array($ext, $allowed)) {
-            $errors[] = "Format image non autorisé (JPG, PNG, WEBP, GIF).";
-        } elseif ($file['size'] > $maxSize) {
-            $errors[] = "Image trop lourde (max 4 Mo).";
-        } else {
-            $uploadDir = dirname(__DIR__) . '/assets/pictures/produits/';
-            if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
-            $filename = uniqid('prod_', true) . '.' . $ext;
-            if (move_uploaded_file($file['tmp_name'], $uploadDir . $filename)) {
-                $form['img'] = 'assets/pictures/produits/' . $filename;
-                $formImageUrl = resolve_public_asset_url($form['img']);
-            } else {
-                $errors[] = "Impossible de déplacer l'image uploadée.";
-            }
+        $upload = handle_local_product_image_upload($_FILES['image_upload']);
+        if ($upload['error'] !== null) {
+            $errors[] = $upload['error'];
+        } elseif ($upload['path'] !== null) {
+            $form['img']  = $upload['path'];
+            $formImageUrl = resolve_public_asset_url($form['img']);
         }
     }
 
     // ── Mise à jour BDD 
     if (empty($errors)) {
         $categorie_id = (int)$form['categorie_id'];
-        $nom          = mysqli_real_escape_string($conn, $form['nom']);
-        $marque       = mysqli_real_escape_string($conn, $form['marque']);
         $prix         = (float)$form['prix'];
         $stock        = (int)$form['stock'];
-        $description  = mysqli_real_escape_string($conn, $form['description']);
-        $img          = mysqli_real_escape_string($conn, $form['img']);
         $actif        = (int)($form['actif'] === '1');
 
-        $ok = mysqli_query($conn, "
-            UPDATE produits
-            SET categorie_id = $categorie_id,
-                nom          = '$nom',
-                marque       = '$marque',
-                prix         = $prix,
-                stock        = $stock,
-                description  = '$description',
-                img          = '$img',
-                actif        = $actif
-            WHERE id = $productId
-        ");
-
-        if ($ok) {
+        try {
+            db_execute($conn,
+                "UPDATE produits
+                 SET categorie_id = ?, nom = ?, marque = ?, prix = ?, stock = ?, description = ?, img = ?, actif = ?
+                 WHERE id = ?",
+                'issdissii',
+                [$categorie_id, $form['nom'], $form['marque'], $prix, $stock, $form['description'], $form['img'], $actif, $productId]
+            );
             header('Location: produits.php?notice=updated');
             exit();
-        } else {
-            $errors[] = "Erreur SQL : " . mysqli_error($conn);
+        } catch (RuntimeException $ex) {
+            error_log($ex->getMessage());
+            $errors[] = "Erreur lors de la mise à jour du produit.";
         }
     }
 }
@@ -278,6 +256,7 @@ a{text-decoration:none}
                     <?php endif; ?>
 
                     <form method="post" action="" enctype="multipart/form-data">
+                        <?= csrf_field() ?>
                         <div class="form-grid">
 
                             <div class="field">

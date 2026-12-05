@@ -51,7 +51,7 @@ function handle_local_product_image_upload(array $file, string $scriptName = '')
     }
 
     // Dossier de destination
-    $uploadDir = dirname(__DIR__) . '/assets/pictures/produits/';
+    $uploadDir = dirname(__DIR__) . '/uploads/produits/';
     if (!is_dir($uploadDir)) {
         if (!mkdir($uploadDir, 0755, true)) {
             $result['error'] = "Impossible de créer le dossier d'upload.";
@@ -74,7 +74,7 @@ function handle_local_product_image_upload(array $file, string $scriptName = '')
         return $result;
     }
 
-    $result['path']          = 'assets/pictures/produits/' . $filename;
+    $result['path']          = 'uploads/produits/' . $filename;
     $result['absolute_path'] = $destPath;
     return $result;
 }

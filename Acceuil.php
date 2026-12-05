@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session.php';
 require_once './includes/db.php';
 
 $isLoggedIn = isset($_SESSION['user_id']);
@@ -17,6 +17,7 @@ if ($isLoggedIn) {
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ElectroShop - Accueil</title>
@@ -386,6 +387,7 @@ document.querySelectorAll('.btn-cart').forEach(btn => {
             fd.append('action', 'ajouter');
             fd.append('produit_id', produitId);
             fd.append('quantite', '1');
+            fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
 
             const res = await fetch('./pages/panier.php', {
                 method: 'POST',

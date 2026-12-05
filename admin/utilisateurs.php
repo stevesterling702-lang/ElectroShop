@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
@@ -11,22 +11,24 @@ $adminName = $_SESSION['user_name'] ?? 'Admin';
 $error     = '';
 $success   = '';
 
-// ── SUPPRIMER 
-if (isset($_GET['supprimer']) && is_numeric($_GET['supprimer'])) {
-    $id = (int)$_GET['supprimer'];
+csrf_require();
+
+// ── SUPPRIMER (POST + CSRF) 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['supprimer'])) {
+    $id = (int)$_POST['supprimer'];
     // Empêcher de supprimer son propre compte
     if ($id === (int)$_SESSION['user_id']) {
         $error = "Vous ne pouvez pas supprimer votre propre compte !";
     } else {
         // Vérifier si l'utilisateur a des commandes
-        $check = mysqli_query($conn, "SELECT COUNT(*) as t FROM orders WHERE user_id = $id");
-        $nb    = mysqli_fetch_assoc($check)['t'];
+        $check = db_select_one($conn, "SELECT COUNT(*) AS t FROM orders WHERE user_id = ?", 'i', [$id]);
+        $nb    = (int)($check['t'] ?? 0);
         if ($nb > 0) {
             $error = "Impossible de supprimer cet utilisateur car il a $nb commande(s).";
         } else {
-            mysqli_query($conn, "DELETE FROM panier WHERE user_id = $id");
-            mysqli_query($conn, "DELETE FROM adresses WHERE user_id = $id");
-            mysqli_query($conn, "DELETE FROM utilisateurs WHERE id = $id");
+            db_execute($conn, "DELETE FROM panier WHERE user_id = ?", 'i', [$id]);
+            db_execute($conn, "DELETE FROM adresses WHERE user_id = ?", 'i', [$id]);
+            db_execute($conn, "DELETE FROM utilisateurs WHERE id = ?", 'i', [$id]);
             $success = "Utilisateur supprimé avec succès.";
         }
     }
@@ -34,10 +36,10 @@ if (isset($_GET['supprimer']) && is_numeric($_GET['supprimer'])) {
 
 // ── AJOUTER 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'ajouter') {
-    $username = mysqli_real_escape_string($conn, trim($_POST['user_name']));
-    $email    = mysqli_real_escape_string($conn, trim($_POST['email']));
-    $password = $_POST['password'];
-    $role_id  = (int)$_POST['role_id'];
+    $username = trim($_POST['user_name'] ?? '');
+    $email    = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
+    $role_id  = (int)($_POST['role_id'] ?? 2);
 
     if (empty($username) || empty($email) || empty($password)) {
         $error = "Tous les champs sont obligatoires !";
@@ -47,15 +49,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $error = "Mot de passe trop court (6 caractères minimum) !";
     } else {
         // Vérifier si email existe déjà
-        $check = mysqli_query($conn, "SELECT id FROM utilisateurs WHERE email='$email'");
-        if (mysqli_num_rows($check) > 0) {
+        if (db_select_one($conn, "SELECT id FROM utilisateurs WHERE email = ?", 's', [$email])) {
             $error = "Cet email est déjà utilisé !";
+        } elseif (!db_select_one($conn, "SELECT id FROM roles WHERE id = ?", 'i', [$role_id])) {
+            $error = "Rôle invalide !";
         } else {
             $hashed = password_hash($password, PASSWORD_DEFAULT);
-            mysqli_query($conn, "
-                INSERT INTO utilisateurs (role_id, user_name, email, user_password)
-                VALUES ($role_id, '$username', '$email', '$hashed')
-            ");
+            db_execute($conn,
+                "INSERT INTO utilisateurs (role_id, user_name, email, user_password) VALUES (?, ?, ?, ?)",
+                'isss', [$role_id, $username, $email, $hashed]
+            );
             $success = "Utilisateur « $username » ajouté avec succès !";
         }
     }
@@ -63,36 +66,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // ── MODIFIER 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'modifier') {
-    $id       = (int)$_POST['user_id'];
-    $username = mysqli_real_escape_string($conn, trim($_POST['user_name']));
-    $email    = mysqli_real_escape_string($conn, trim($_POST['email']));
-    $role_id  = (int)$_POST['role_id'];
-    $is_active= (int)$_POST['is_active'];
-    $password = $_POST['password'];
+    $id       = (int)($_POST['user_id'] ?? 0);
+    $username = trim($_POST['user_name'] ?? '');
+    $email    = trim($_POST['email'] ?? '');
+    $role_id  = (int)($_POST['role_id'] ?? 2);
+    $is_active= (int)!empty($_POST['is_active']);
+    $password = $_POST['password'] ?? '';
 
     if (empty($username) || empty($email)) {
         $error = "Le nom et l'email sont obligatoires !";
     } else {
         // Vérifier si email pris par un autre
-        $check = mysqli_query($conn, "SELECT id FROM utilisateurs WHERE email='$email' AND id != $id");
-        if (mysqli_num_rows($check) > 0) {
+        if (db_select_one($conn, "SELECT id FROM utilisateurs WHERE email = ? AND id != ?", 'si', [$email, $id])) {
             $error = "Cet email est déjà utilisé par un autre utilisateur !";
+        } elseif (!db_select_one($conn, "SELECT id FROM roles WHERE id = ?", 'i', [$role_id])) {
+            $error = "Rôle invalide !";
+        } elseif ($id === (int)$_SESSION['user_id'] && ($role_id !== 1 || $is_active !== 1)) {
+            $error = "Vous ne pouvez pas retirer vos propres droits admin ni désactiver votre compte.";
+        } elseif ($password !== '' && strlen($password) < 6) {
+            $error = "Mot de passe trop court (6 caractères minimum) !";
         } else {
-            if (!empty($password)) {
+            if ($password !== '') {
                 $hashed = password_hash($password, PASSWORD_DEFAULT);
-                mysqli_query($conn, "
-                    UPDATE utilisateurs
-                    SET user_name='$username', email='$email', role_id=$role_id,
-                        is_active=$is_active, user_password='$hashed'
-                    WHERE id=$id
-                ");
+                db_execute($conn,
+                    "UPDATE utilisateurs SET user_name = ?, email = ?, role_id = ?, is_active = ?, user_password = ? WHERE id = ?",
+                    'ssiisi', [$username, $email, $role_id, $is_active, $hashed, $id]
+                );
             } else {
-                mysqli_query($conn, "
-                    UPDATE utilisateurs
-                    SET user_name='$username', email='$email',
-                        role_id=$role_id, is_active=$is_active
-                    WHERE id=$id
-                ");
+                db_execute($conn,
+                    "UPDATE utilisateurs SET user_name = ?, email = ?, role_id = ?, is_active = ? WHERE id = ?",
+                    'ssiii', [$username, $email, $role_id, $is_active, $id]
+                );
             }
             $success = "Utilisateur « $username » modifié avec succès !";
         }
@@ -292,10 +296,10 @@ tr:hover td{background:#fafafa}
 
         <!-- Alertes -->
         <?php if ($error): ?>
-            <div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <?= $error ?></div>
+            <div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <?= e($error) ?></div>
         <?php endif; ?>
         <?php if ($success): ?>
-            <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <?= $success ?></div>
+            <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <?= e($success) ?></div>
         <?php endif; ?>
 
         <!-- Stats -->
@@ -382,12 +386,15 @@ tr:hover td{background:#fafafa}
                                 </button>
                                 <!-- Bouton supprimer -->
                                 <?php if ($u['id'] != $_SESSION['user_id']): ?>
-                                <a href="?supprimer=<?= $u['id'] ?>"
-                                   class="btn btn-sm btn-delete"
-                                   onclick="return confirm('Supprimer l\'utilisateur « <?= htmlspecialchars($u['user_name'], ENT_QUOTES) ?> » ?')"
-                                   title="Supprimer">
-                                    <i class="fa-solid fa-trash"></i>
-                                </a>
+                                <form method="post" action="" style="display:inline">
+                                    <?= csrf_field() ?>
+                                    <button type="submit" name="supprimer" value="<?= (int)$u['id'] ?>"
+                                            class="btn btn-sm btn-delete"
+                                            onclick="return confirm('Supprimer l\'utilisateur « <?= e($u['user_name']) ?> » ?')"
+                                            title="Supprimer">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
                                 <?php else: ?>
                                 <span class="btn btn-sm" style="opacity:.3;cursor:not-allowed;background:#f0f0f0;color:#aaa" title="Impossible de supprimer votre propre compte">
                                     <i class="fa-solid fa-trash"></i>
@@ -414,6 +421,7 @@ tr:hover td{background:#fafafa}
             <button class="modal-close" onclick="fermerModal('modal-ajouter')">✕</button>
         </div>
         <form method="POST" action="">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="ajouter">
         <div class="modal-body">
             <div class="form-grid">
@@ -455,6 +463,7 @@ tr:hover td{background:#fafafa}
             <button class="modal-close" onclick="fermerModal('modal-modifier')">✕</button>
         </div>
         <form method="POST" action="">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="modifier">
         <input type="hidden" name="user_id" id="edit-id">
         <div class="modal-body">

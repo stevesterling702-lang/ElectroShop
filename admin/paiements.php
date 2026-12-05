@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
@@ -18,19 +18,19 @@ $r = mysqli_query($conn, "SELECT COUNT(*) AS t FROM orders WHERE status = 'en_at
 $commandesAttente = (int)mysqli_fetch_assoc($r)['t'];
 
 // ── Action : mettre à jour référence paiement ─────
+csrf_require();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $orderId   = (int)($_POST['order_id'] ?? 0);
-    $idPaie    = mysqli_real_escape_string($conn, trim($_POST['id_paiement'] ?? ''));
-    $newStatus = mysqli_real_escape_string($conn, $_POST['status'] ?? '');
+    $idPaie    = trim($_POST['id_paiement'] ?? '');
+    $newStatus = (string)($_POST['status'] ?? '');
     $statuts   = ['en_attente', 'en_cours', 'livree', 'annulee'];
 
-    if ($orderId > 0 && in_array($newStatus, $statuts)) {
-        mysqli_query($conn, "
-            UPDATE orders
-            SET status      = '$newStatus',
-                id_paiement = '$idPaie'
-            WHERE id = $orderId
-        ");
+    if ($orderId > 0 && in_array($newStatus, $statuts, true)) {
+        db_execute($conn,
+            "UPDATE orders SET status = ?, id_paiement = ? WHERE id = ?",
+            'ssi', [$newStatus, $idPaie, $orderId]
+        );
     }
     header('Location: paiements.php');
     exit();
@@ -346,6 +346,7 @@ tr:hover td{background:#fafafa}
             <button class="modal-close" onclick="fermerModal()">✕</button>
         </div>
         <form method="POST" action="">
+        <?= csrf_field() ?>
         <input type="hidden" name="action"   value="update">
         <input type="hidden" name="order_id" id="modal-order-id">
         <div class="modal-body">

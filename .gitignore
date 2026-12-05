@@ -1,0 +1,11 @@
+# Identifiants locaux
+includes/config.php
+
+# Images uploadées par les admins (sauf les exemples versionnés)
+uploads/produits/prod_*
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

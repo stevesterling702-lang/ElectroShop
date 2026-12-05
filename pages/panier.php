@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 require_once '../includes/asset_helpers.php';
 
@@ -168,6 +168,7 @@ function viderPanier($conn, $userId) {
 // ─────────────────────────────────────────────
 if (isAjax() && $_SERVER['REQUEST_METHOD'] === 'POST') {
     requireConnexion();
+    csrf_require();
     header('Content-Type: application/json');
 
     $userId = $_SESSION['user_id'];
@@ -213,6 +214,7 @@ $nbItems = getNbArticles($conn, $userId);
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -561,6 +563,7 @@ function showToast(msg, type = 'success') {
 async function ajax(data) {
     const fd = new FormData();
     for (const [k, v] of Object.entries(data)) fd.append(k, v);
+    fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
     const res = await fetch('panier.php', {
         method: 'POST',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },

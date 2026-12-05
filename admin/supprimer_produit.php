@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
@@ -15,18 +15,19 @@ if ($productId <= 0) {
 
 $adminName = $_SESSION['user_name'] ?? 'Admin';
 
+csrf_require();
+
 // ── Messages non lus ──────────────────────────────
 $r = mysqli_query($conn, "SELECT COUNT(*) AS total FROM messages WHERE lu = 0");
 $messagesNonLus = $r ? (int)(mysqli_fetch_assoc($r)['total'] ?? 0) : 0;
 
 // ── Récupérer le produit ──────────────────────────
-$r       = mysqli_query($conn, "
+$produit = db_select_one($conn, "
     SELECT p.*, c.nom AS categorie_nom
     FROM produits p
     LEFT JOIN categories c ON c.id = p.categorie_id
-    WHERE p.id = $productId
-");
-$produit = $r ? mysqli_fetch_assoc($r) : null;
+    WHERE p.id = ?
+", 'i', [$productId]);
 
 if (!$produit) {
     header('Location: produits.php?notice=not_found');
@@ -294,6 +295,7 @@ a{text-decoration:none}
 
                 <!-- Formulaire actions -->
                 <form method="post" action="">
+                    <?= csrf_field() ?>
                     <div class="actions">
                         <?php if ($hasHistory): ?>
                             <button class="btn btn-warning" type="submit" name="confirm" value="1">

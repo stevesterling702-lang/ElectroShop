@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 require_once '../includes/db.php';
 
 // Protection admin
@@ -8,20 +8,26 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
-// ── Changer le statut d'une commande ─────────────
-if (isset($_GET['statut']) && isset($_GET['id']) && is_numeric($_GET['id'])) {
-    $id     = (int)$_GET['id'];
-    $statut = mysqli_real_escape_string($conn, $_GET['statut']);
-    $statuts_valides = ['en_attente', 'en_cours', 'livree', 'annulee'];
-    if (in_array($statut, $statuts_valides)) {
-        mysqli_query($conn, "UPDATE orders SET status='$statut' WHERE id=$id");
+$statuts_valides = ['en_attente', 'en_cours', 'livree', 'annulee'];
+
+csrf_require();
+
+// ── Changer le statut d'une commande (POST + CSRF) ─
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['statut'], $_POST['id'])) {
+    $id     = (int)$_POST['id'];
+    $statut = (string)$_POST['statut'];
+    $retour = (string)($_POST['filtre'] ?? 'tous');
+    if ($id > 0 && in_array($statut, $statuts_valides, true)) {
+        db_execute($conn, "UPDATE orders SET status = ? WHERE id = ?", 'si', [$statut, $id]);
     }
-    header('Location: commandes.php');
+    $retourFiltre = in_array($retour, $statuts_valides, true) ? $retour : 'tous';
+    header('Location: commandes.php?filtre=' . $retourFiltre);
     exit();
 }
 
-// ── Filtre par statut ─────────────────────────────
-$filtre = isset($_GET['filtre']) ? mysqli_real_escape_string($conn, $_GET['filtre']) : 'tous';
+// ── Filtre par statut (liste blanche) ─────────────
+$filtre = (string)($_GET['filtre'] ?? 'tous');
+if (!in_array($filtre, $statuts_valides, true)) $filtre = 'tous';
 $where  = ($filtre !== 'tous') ? "WHERE o.status = '$filtre'" : '';
 
 // ── Récupérer les commandes ───────────────────────
@@ -123,6 +129,7 @@ body{font-family:'Poppins',sans-serif;background:#f8f9fa;color:#222;display:flex
 tbody tr:nth-last-child(-n+4) .statut-dropdown{top:auto;bottom:110%}
 .statut-option{display:block;padding:10px 16px;font-size:12px;font-weight:600;text-decoration:none;transition:background .15s}
 .statut-option:hover{background:#f8f9fa}
+button.statut-option{width:100%;text-align:left;background:none;border:0;font-family:inherit;cursor:pointer}
 
 /* ── ACTIONS ── */
 .action-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;font-size:11px;font-weight:600;text-decoration:none;transition:all .2s}
@@ -269,19 +276,24 @@ tbody tr:nth-last-child(-n+4) .statut-dropdown{top:auto;bottom:110%}
                                     <i class="fa-solid fa-chevron-down" style="font-size:10px;color:#aaa"></i>
                                 </button>
                                 <div class="statut-dropdown">
-                                    <a href="?id=<?= $cmd['id'] ?>&statut=en_attente&filtre=<?= $filtre ?>" class="statut-option" style="color:#b97800">
-                                        ⏳ En attente
-                                    </a>
-                                    <a href="?id=<?= $cmd['id'] ?>&statut=en_cours&filtre=<?= $filtre ?>" class="statut-option" style="color:#1b63c9">
-                                        🚚 En cours
-                                    </a>
-                                    <a href="?id=<?= $cmd['id'] ?>&statut=livree&filtre=<?= $filtre ?>" class="statut-option" style="color:#14833b">
-                                        ✅ Livrée
-                                    </a>
-                                    <a href="?id=<?= $cmd['id'] ?>&statut=annulee&filtre=<?= $filtre ?>" class="statut-option" style="color:#bb2d2d"
-                                       onclick="return confirm('Annuler cette commande ?')">
-                                        ❌ Annulée
-                                    </a>
+                                    <form method="post" action="commandes.php">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="id" value="<?= (int)$cmd['id'] ?>">
+                                        <input type="hidden" name="filtre" value="<?= e($filtre) ?>">
+                                        <button type="submit" name="statut" value="en_attente" class="statut-option" style="color:#b97800">
+                                            ⏳ En attente
+                                        </button>
+                                        <button type="submit" name="statut" value="en_cours" class="statut-option" style="color:#1b63c9">
+                                            🚚 En cours
+                                        </button>
+                                        <button type="submit" name="statut" value="livree" class="statut-option" style="color:#14833b">
+                                            ✅ Livrée
+                                        </button>
+                                        <button type="submit" name="statut" value="annulee" class="statut-option" style="color:#bb2d2d"
+                                                onclick="return confirm('Annuler cette commande ?')">
+                                            ❌ Annulée
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         </td>

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/../includes/session.php';
 
 $wasAdmin = isset($_SESSION['role']) && $_SESSION['role'] === 'admin';
 
