@@ -100,42 +100,30 @@ CREATE TABLE IF NOT EXISTS panier (
 );
 
 
-INSERT INTO roles (nom) VALUES ('admin'), ('client');
+-- INSERT IGNORE : ne crée pas de doublon si la ligne existe déjà (script réimportable)
+INSERT IGNORE INTO roles (nom) VALUES ('admin'), ('client');
 
-INSERT INTO categories (nom) 
+INSERT IGNORE INTO categories (nom)
 VALUES ('Smartphones'), ('Télévisions'), ('Ordinateurs'), ('Audio'), ('Accessoires');
 
 -- Compte administrateur par défaut : admin@electroshop.local / Admin@1234
 -- Changez ce mot de passe dès la première connexion (Admin > Utilisateurs).
-INSERT INTO utilisateurs (role_id, user_name, email, user_password, email_verified_at)
+INSERT IGNORE INTO utilisateurs (role_id, user_name, email, user_password, email_verified_at)
 VALUES (1, 'Administrateur', 'admin@electroshop.local', '$2y$10$nCzeSde1dqVf/TsQkSOuT.phu75NbEAWKyiSNFdZYCEKNMHKCyHzS', NOW());
 
-INSERT INTO produits (categorie_id, nom, marque, prix, stock, description, img) VALUES
-(
-    1,
-    'Samsung Galaxy S24 Ultra',
-    'Samsung',
-    550000,
-    15,
-    '200MP · 5000mAh · S Pen intégré · Snapdragon 8 Gen 3',
-    'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=600&q=80'
-),
-(
-    4,
-    'Sony WH-1000XM5',
-    'Sony',
-    95000,
-    20,
-    'Réduction de bruit active · 30h autonomie · Hi-Res Audio',
-    'https://images.unsplash.com/photo-1583394838336-acd977736f90?w=600&q=80'
-),
-(
-    3,
-    'MacBook Air M2 13"',
-    'Apple',
-    780000,
-    8,
-    'Puce M2 · 8Go RAM · 256Go SSD · 18h autonomie',
-    'https://images.unsplash.com/photo-1541807084-5c52b6b3adef?w=600&q=80'
-);
-
+-- Produits de démonstration : insérés uniquement si la table est vide
+INSERT INTO produits (categorie_id, nom, marque, prix, stock, description, img)
+SELECT * FROM (
+    SELECT 1 AS categorie_id, 'Samsung Galaxy S24 Ultra' AS nom, 'Samsung' AS marque, 550000 AS prix, 15 AS stock,
+           '200MP · 5000mAh · S Pen intégré · Snapdragon 8 Gen 3' AS description,
+           'https://images.unsplash.com/photo-1610945265064-0e34e5519bbf?w=600&q=80' AS img
+    UNION ALL
+    SELECT 4, 'Sony WH-1000XM5', 'Sony', 95000, 20,
+           'Réduction de bruit active · 30h autonomie · Hi-Res Audio',
+           'https://images.unsplash.com/photo-1583394838336-acd977736f90?w=600&q=80'
+    UNION ALL
+    SELECT 3, 'MacBook Air M2 13"', 'Apple', 780000, 8,
+           'Puce M2 · 8Go RAM · 256Go SSD · 18h autonomie',
+           'https://images.unsplash.com/photo-1541807084-5c52b6b3adef?w=600&q=80'
+) AS demo
+WHERE NOT EXISTS (SELECT 1 FROM produits LIMIT 1);
