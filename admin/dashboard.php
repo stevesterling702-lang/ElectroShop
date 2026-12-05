@@ -17,7 +17,8 @@ $total_commandes = mysqli_fetch_assoc($r)['t'];
 $r = mysqli_query($conn, "SELECT COUNT(*) as t FROM orders WHERE status='en_attente'");
 $commandes_attente = mysqli_fetch_assoc($r)['t'];
 
-$r = mysqli_query($conn, "SELECT COALESCE(SUM(total),0) as t FROM orders WHERE status!='annulee' AND MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW())");
+// Revenus du mois : seules les commandes livrées sont comptées (argent réellement encaissé)
+$r = mysqli_query($conn, "SELECT COALESCE(SUM(total),0) as t FROM orders WHERE status='livree' AND MONTH(created_at)=MONTH(NOW()) AND YEAR(created_at)=YEAR(NOW())");
 $revenus_mois = mysqli_fetch_assoc($r)['t'];
 
 $r = mysqli_query($conn, "SELECT COUNT(*) as t FROM utilisateurs WHERE role_id=2");
@@ -55,18 +56,26 @@ $messages_recents = [];
 $r = mysqli_query($conn, "SELECT * FROM messages ORDER BY created_at DESC LIMIT 5");
 while ($row = mysqli_fetch_assoc($r)) $messages_recents[] = $row;
 
+// ── DATES EN FRANÇAIS ─────────────────────────────
+$joursFr   = ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+$moisFr    = [1=>'janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+$moisCourts= [1=>'Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
+$dateFr    = $joursFr[(int)date('w')] . ' ' . date('d') . ' ' . $moisFr[(int)date('n')] . ' ' . date('Y');
+
 // ── REVENUS 6 MOIS ────────────────────────────────
 $revenus_chart = [];
 for ($i = 5; $i >= 0; $i--) {
     $r = mysqli_query($conn, "
         SELECT COALESCE(SUM(total),0) as total,
-               DATE_FORMAT(DATE_SUB(NOW(), INTERVAL $i MONTH), '%b') as mois
+               MONTH(DATE_SUB(NOW(), INTERVAL $i MONTH)) as mois_num
         FROM orders
         WHERE MONTH(created_at)=MONTH(DATE_SUB(NOW(), INTERVAL $i MONTH))
           AND YEAR(created_at)=YEAR(DATE_SUB(NOW(), INTERVAL $i MONTH))
-          AND status!='annulee'
+          AND status='livree'
     ");
-    $revenus_chart[] = mysqli_fetch_assoc($r);
+    $row = mysqli_fetch_assoc($r);
+    $row['mois'] = $moisCourts[(int)$row['mois_num']];
+    $revenus_chart[] = $row;
 }
 
 $statusLabels = ['en_attente'=>'En attente','en_cours'=>'En cours','livree'=>'Livrée','annulee'=>'Annulée'];
@@ -259,7 +268,7 @@ tr:hover td{background:#fafafa}
     <div class="topbar">
         <div class="topbar-left">
             <h1>Dashboard <span>Admin</span></h1>
-            <p><?= date('l d F Y') ?></p>
+            <p><?= $dateFr ?></p>
         </div>
         <div class="topbar-right">
             <a href="messages.php" class="btn btn-ghost">
